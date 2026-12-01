@@ -1,6 +1,16 @@
 // 미스터리 맨션 - app.js (완전 재작성, UTF-8)
 
 window.isGlobalMuted = false;
+window.trackedAudioList = [];
+const OriginalAudio = window.Audio;
+if (OriginalAudio) {
+    window.Audio = function(src) {
+        const audio = src !== undefined ? new OriginalAudio(src) : new OriginalAudio();
+        audio.muted = window.isGlobalMuted;
+        window.trackedAudioList.push(audio);
+        return audio;
+    };
+}
 const OriginalAudioContext = window.AudioContext || window.webkitAudioContext;
 if (OriginalAudioContext) {
     window.AudioContext = function() {
@@ -22,6 +32,20 @@ if (OriginalAudioContext) {
     window.webkitAudioContext = window.AudioContext;
 }
 
+function applyGlobalMuteState() {
+    if (window.audioContexts) {
+        window.audioContexts.forEach(ctx => ctx.setMute(window.isGlobalMuted));
+    }
+    document.querySelectorAll('video, audio').forEach(media => {
+        media.muted = window.isGlobalMuted;
+    });
+    if (window.trackedAudioList) {
+        window.trackedAudioList.forEach(audio => {
+            audio.muted = window.isGlobalMuted;
+        });
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const muteBtn = document.getElementById('global-mute-btn');
     if (muteBtn) {
@@ -29,9 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.stopPropagation();
             window.isGlobalMuted = !window.isGlobalMuted;
             this.textContent = window.isGlobalMuted ? '🔇' : '🔊';
-            if (window.audioContexts) {
-                window.audioContexts.forEach(ctx => ctx.setMute(window.isGlobalMuted));
-            }
+            applyGlobalMuteState();
         });
     }
 });
@@ -59,18 +81,21 @@ var audioCtx = null; // 전역으로 선언하여 엘리베이터 효과 등에�
 
 const DB_URL = "https://script.google.com/macros/s/AKfycbypf5yiMywSxdVrgSyweD7SXbIDGVNklTcYvRIxl_Xh_C3x8P--fPF5ar5ylxbYa43w/exec";
 
-function saveState() { 
+function saveState(syncDB) { 
     localStorage.setItem('mansionState', JSON.stringify(state));
+    // syncDB가 명시적으로 false면 로컬만 저장 (오답/힌트 클릭 시 구글 시트 과부하 방지)
+    if (syncDB === false) return;
     // 구글 시트로 데이터 전송
     if(state.playerName && state.classNum) {
         let floorNum = parseInt(state.floor) || 0;
         if (state.floor === 'roof') floorNum = 6;
         if (state.floor === 'penthouse') floorNum = 7;
-        let level = floorNum >= 6 ? (Object.keys(state.housingVector || {}).length > 0 ? 'A' : 'B') : (floorNum > 3 ? 'B' : 'C');
+        // 엔딩(집 이름 및 소감 작성) 완료 시 A, 4층 이상 진행 중 B, 1~3층 C
+        let level = (floorNum >= 7 && state.houseName) ? 'A' : (floorNum >= 4 ? 'B' : 'C');
         
         // 대시보드 수정 없이 데이터를 전달하기 위해 reflection 필드에 트래킹 정보 첨부
-        let totalPlayTime = Math.floor((Date.now() - state.startTime) / 60000); // 분 단위
-        let trackingInfo = `\n[트래킹 로그] 총 ${totalPlayTime}분 소요 | 오답 ${state.mistakes}회 | 힌트 ${state.hintsUsed}회 | 주요 선택: ${state.choiceHistory.slice(-3).join(' ➔ ')}`;
+        let totalPlayTime = Math.floor((Date.now() - (state.startTime || Date.now())) / 60000); // 분 단위
+        let trackingInfo = `\n[트래킹 로그] 총 ${totalPlayTime}분 소요 | 오답 ${state.mistakes || 0}회 | 힌트 ${state.hintsUsed || 0}회 | 주요 선택: ${(state.choiceHistory || []).slice(-3).join(' ➔ ')}`;
         let combinedReflection = (state.reflection || '내용 없음') + trackingInfo;
 
         let payload = {
@@ -179,7 +204,6 @@ function moveToFloor(floorId, label) {
             }
             
             setTimeout(function() {
-                changeFloorUI(floorId);
                 if (roomBackground) {
                     roomBackground.style.transition = 'none';
                     roomBackground.style.transform = 'scale(1)';
@@ -241,13 +265,13 @@ function showAlert(msg, color) {
     } else if (msg.indexOf('틀렸') !== -1 || msg.indexOf('다시') !== -1 || msg.indexOf('아닙니다') !== -1 || color === '#ff3b30' || color === '#cc4444' || color === '#ff6b6b') {
         if (typeof playWrongSound === 'function') playWrongSound();
         state.mistakes++; // 오답 횟수 증가
-        saveState();
+        saveState(false);
     }
     
     // 힌트인 경우
     if (msg.indexOf('힌트') !== -1) {
         state.hintsUsed++;
-        saveState();
+        saveState(false);
     }
 
     var div = document.createElement('div');
@@ -443,8 +467,42 @@ function initIntroAndLobby() {
         startRingtone();
     }
 
+    // 저장된 기록이 있으면 시작 화면에 '이어하기' 버튼 표시
+    try {
+        var savedRaw = localStorage.getItem('mansionState');
+        if (savedRaw && startScreen && realStartBtn) {
+            var saved = JSON.parse(savedRaw);
+            if (saved && saved.playerName && saved.classNum) {
+                var floorLabel = saved.floor === 'roof' ? '루프탑' : (saved.floor === 'penthouse' ? '마지막 공간' : (saved.floor + '층'));
+                var resumeBtn = document.createElement('button');
+                resumeBtn.id = 'resume-game-btn';
+                resumeBtn.className = 'action-btn';
+                resumeBtn.style.cssText = 'font-size: 1.15rem; padding: 12px 30px; margin: 18px auto 0 auto; background: rgba(212, 175, 55, 0.2); border: 2px solid #d4af37; color: #fcd34d; display: block;';
+                resumeBtn.textContent = '🔄 이어하기 (' + saved.classNum + '반 ' + saved.studentNum + '번 ' + saved.playerName + ' - ' + floorLabel + ')';
+                resumeBtn.addEventListener('click', function() {
+                    Object.assign(state, saved);
+                    hideElement(startScreen);
+                    if (state.floor === 1 || !state.floor) {
+                        if (floor1) floor1.classList.add('active');
+                        if (roomBackground) roomBackground.style.backgroundImage = "url('bg_lobby.png')";
+                        if (state.personalityType) {
+                            moveToFloor(2, '2F');
+                        } else {
+                            showElement(personalityTestModal);
+                        }
+                    } else {
+                        changeFloorUI(state.floor);
+                    }
+                    showAlert(state.playerName + '님, ' + floorLabel + '부터 이어서 진행합니다!', '#4cd964');
+                });
+                realStartBtn.insertAdjacentElement('afterend', resumeBtn);
+            }
+        }
+    } catch (e) { console.log('이어하기 로드 실패', e); }
+
     if (realStartBtn) {
         realStartBtn.addEventListener('click', function() {
+            localStorage.removeItem('mansionState');
             hideElement(startScreen);
             if (introVideoScreen) { showElement(introVideoScreen); introVideoScreen.classList.remove('hidden'); }
             if (introVideo) {
@@ -1636,42 +1694,7 @@ function initRoof() {
         initBookshelfGame();
     });
 
-    // --- 미니게임 1: 책장 테트리스 (드래그 대신 클릭으로 두 개 위치 교환) ---
-    var selectedBook = null;
-    function initBookshelfGame() {
-        if (!bookContainer) return;
-        bookContainer.innerHTML = '';
-        var heights = [80, 110, 60, 100, 70];
-        
-        heights.forEach(function(h, i) {
-            var b = document.createElement('div');
-            b.className = 'game-box-item';
-            b.style.cssText = 'width:30px;background:#8b5a2b;border:1px solid #333;height:' + h + 'px;cursor:pointer;transition:transform 0.2s;';
-            b.dataset.h = h;
-            b.addEventListener('click', function() {
-                if(!selectedBook) {
-                    selectedBook = b;
-                    b.style.transform = 'translateY(-10px)';
-                    b.style.boxShadow = '0 0 10px gold';
-                } else {
-                    if(selectedBook !== b) {
-                        // 스왑 (Swap)
-                        var tempH = selectedBook.dataset.h;
-                        selectedBook.dataset.h = b.dataset.h;
-                        selectedBook.style.height = b.dataset.h + 'px';
-                        b.dataset.h = tempH;
-                        b.style.height = tempH + 'px';
-                    }
-                    selectedBook.style.transform = 'translateY(0)';
-                    selectedBook.style.boxShadow = 'none';
-                    selectedBook = null;
-                    checkBookshelf();
-                }
-            });
-            bookContainer.appendChild(b);
-        });
-    }
-    
+    // --- 미니게임 1: 책장 테트리스 정답 확인 ---
     function checkBookshelf() {
         var current = Array.from(bookContainer.children).map(function(el){ return parseInt(el.dataset.h); });
         var isSorted = current.every(function(val, i){ return val === [160,140,120,100,80][i]; });
@@ -1790,7 +1813,7 @@ function initRoof() {
             
             clearInterval(conveyorInterval);
             conveyorInterval = setInterval(function() {
-                if(!isDraggingItem) {
+                if(!isDraggingItem && !isTouchSelected) {
                     itemPos += 1.5; // 컨베이어 속도
                     classificationItem.style.left = itemPos + 'px';
                     var beltWidth = document.getElementById('conveyor-belt').parentElement.offsetWidth;

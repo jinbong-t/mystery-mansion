@@ -1,8 +1,10 @@
 // 대시보드 로직 (dashboard.js)
 const STORAGE_KEY = 'mansion_students_data';
+const HIDDEN_KEY = 'mansion_hidden_students';
 
 // 데이터 초기화
 let studentsData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+let hiddenStudents = JSON.parse(localStorage.getItem(HIDDEN_KEY)) || {};
 let currentFilter = 'all';
 let currentSort = 'desc'; // 기본값: 최신 활동순
 let currentSelectedStudentId = null;
@@ -28,8 +30,52 @@ function saveData() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(studentsData));
 }
 
-function saveData() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(studentsData));
+function saveHidden() {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenStudents));
+}
+
+function isStudentCompleted(s) {
+    if (!s) return false;
+    let floorNum = parseInt(s.floor) || 0;
+    let hasHouseName = !!(s.houseName && s.houseName.toString().trim() !== '' && s.houseName.toString().trim() !== '-');
+    return floorNum >= 8 || (floorNum >= 7 && hasHouseName);
+}
+
+function getVisibleStudents() {
+    return (Array.isArray(studentsData) ? studentsData : []).filter(s => {
+        if (!s || (!s.name && !s.classNum)) return false;
+        let hiddenTs = hiddenStudents[s.id];
+        if (hiddenTs && hiddenTs === (s.timestamp || 'deleted')) return false;
+        return true;
+    });
+}
+
+function updateClassFilterOptions(visibleList) {
+    if (!classFilter) return;
+    let classes = [...new Set(visibleList.map(s => (s.classNum ?? '').toString().trim()).filter(Boolean))];
+    classes.sort((a, b) => (parseInt(a) || 0) - (parseInt(b) || 0));
+    let prev = currentFilter;
+    classFilter.innerHTML = '<option value="all">전체 반 보기</option>';
+    classes.forEach(cls => {
+        let opt = document.createElement('option');
+        opt.value = cls;
+        opt.textContent = cls + '반';
+        classFilter.appendChild(opt);
+    });
+    if (prev !== 'all' && classes.includes(prev)) {
+        classFilter.value = prev;
+    } else {
+        currentFilter = 'all';
+        classFilter.value = 'all';
+    }
+}
+
+function getFilteredStudents() {
+    let visible = getVisibleStudents();
+    if (currentFilter !== 'all') {
+        return visible.filter(s => (s.classNum ?? '').toString().trim() === currentFilter);
+    }
+    return visible.slice();
 }
 
 const DB_URL = "https://script.google.com/macros/s/AKfycbypf5yiMywSxdVrgSyweD7SXbIDGVNklTcYvRIxl_Xh_C3x8P--fPF5ar5ylxbYa43w/exec";
@@ -38,7 +84,7 @@ function renderTable() {
     fetch(DB_URL)
         .then(res => res.json())
         .then(data => {
-            studentsData = data;
+            studentsData = Array.isArray(data) ? data.filter(s => s && (s.name || s.classNum)) : [];
             saveData();
             updateDashboardUI();
         })
@@ -50,14 +96,13 @@ function renderTable() {
 }
 
 function updateDashboardUI() {
-    let filtered = studentsData;
-    if(currentFilter !== 'all') {
-        filtered = studentsData.filter(s => s.classNum.toString() === currentFilter);
-    }
+    let visible = getVisibleStudents();
+    updateClassFilterOptions(visible);
+    let filtered = getFilteredStudents();
     
     // 통계 업데이트
     document.getElementById('stat-total').textContent = filtered.length + '명';
-    let completed = filtered.filter(s => s.floor >= 6).length; // 6,7층 엔딩완료
+    let completed = filtered.filter(s => isStudentCompleted(s)).length;
     let compRate = filtered.length > 0 ? Math.round((completed / filtered.length) * 100) : 0;
     document.getElementById('stat-completion').textContent = compRate + '%';
     
@@ -72,8 +117,9 @@ function updateDashboardUI() {
         filtered.sort((a,b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
     } else if (currentSort === 'num') {
         filtered.sort((a,b) => {
-            if(a.classNum !== b.classNum) return a.classNum - b.classNum;
-            return a.studentNum - b.studentNum;
+            let ca = parseInt(a.classNum) || 0, cb = parseInt(b.classNum) || 0;
+            if(ca !== cb) return ca - cb;
+            return (parseInt(a.studentNum) || 0) - (parseInt(b.studentNum) || 0);
         });
     }
     
@@ -92,25 +138,27 @@ function updateDashboardUI() {
         
         // 진행도 바
         let floorNum = parseInt(s.floor) || 0;
-        let isPenthouse = (s.floor === 'penthouse');
-        let progressPercent = isPenthouse ? 85 : Math.min((floorNum / 7) * 100, 100);
-        let progressText = isPenthouse ? '마지막 공간 진행 중' : (floorNum >= 6 ? '엔딩 완료' : s.floor + '층 진행 중');
+        let done = isStudentCompleted(s);
+        let isPenthouse = (s.floor === 'penthouse' || floorNum === 7);
+        let isRoof = (s.floor === 'roof' || floorNum === 6);
+        let progressPercent = done ? 100 : (isPenthouse ? 90 : (isRoof ? 80 : Math.min((floorNum / 7) * 100, 75)));
+        let progressText = done ? '엔딩 완료' : (isPenthouse ? '마지막 공간 진행 중' : (isRoof ? '옥상(6층) 진행 중' : (floorNum || 1) + '층 진행 중'));
         
         let progressHtml = `
             <div>${progressText}</div>
             <div class="progress-bar"><div class="progress-fill" style="width:${progressPercent}%"></div></div>
         `;
         
-        let levelBadge = `<span class="badge ${s.level}">${s.level} 수준</span>`;
+        let levelBadge = `<span class="badge ${s.level || 'C'}">${s.level || 'C'} 수준</span>`;
         
         tr.innerHTML = `
-            <td>${s.classNum}반</td>
-            <td>${s.studentNum}번</td>
-            <td><strong>${s.name}</strong></td>
+            <td>${s.classNum ?? '-'}반</td>
+            <td>${s.studentNum ?? '-'}번</td>
+            <td><strong>${s.name || '-'}</strong></td>
             <td>${progressHtml}</td>
             <td>${levelBadge}</td>
-            <td>${s.houseType}</td>
-            <td>${s.houseName}</td>
+            <td>${s.houseType || '진행중'}</td>
+            <td>${s.houseName || '-'}</td>
             <td><button class="btn-detail" data-id="${s.id}">상세 보기</button></td>
         `;
         tbody.appendChild(tr);
@@ -125,18 +173,23 @@ function updateDashboardUI() {
 }
 
 function showDetail(id) {
-    let student = studentsData.find(s => s.id === id);
+    let student = getVisibleStudents().find(s => s.id === id);
     if(!student) return;
     
     currentSelectedStudentId = id;
     document.getElementById('modal-title').textContent = `${student.classNum}반 ${student.studentNum}번 ${student.name} 리포트`;
     
+    let floorNum = parseInt(student.floor) || 0;
+    let locationText = isStudentCompleted(student)
+        ? '미스터리 맨션 클리어'
+        : (student.floor === 'penthouse' || floorNum === 7 ? '마지막 공간 진행 중' : (student.floor === 'roof' || floorNum === 6 ? '옥상(6층)' : (floorNum || 1) + '층'));
+
     let html = `
-        <p><strong>현재 위치:</strong> ${student.floor === 7 || student.floor >= 6 ? '미스터리 맨션 클리어' : (student.floor === 'penthouse' ? '마지막 공간' : student.floor + '층')}</p>
-        <p><strong>성취 수준:</strong> <span class="badge ${student.level}">${student.level} 수준</span></p>
+        <p><strong>현재 위치:</strong> ${locationText}</p>
+        <p><strong>성취 수준:</strong> <span class="badge ${student.level || 'C'}">${student.level || 'C'} 수준</span></p>
         <hr style="border:0; border-top:1px solid #333; margin:15px 0;">
-        <p><strong>진단된 주거 유형:</strong> <span style="color:gold;">${student.houseType}</span></p>
-        <p><strong>설계한 집 이름:</strong> ${student.houseName}</p>
+        <p><strong>진단된 주거 유형:</strong> <span style="color:gold;">${student.houseType || '진행중'}</span></p>
+        <p><strong>설계한 집 이름:</strong> ${student.houseName || '-'}</p>
         <div style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; margin-top:15px;">
             <p style="color:gold; margin-bottom:5px;"><strong>💬 활동후 느낀 점 / 알게된 점:</strong></p>
             <p>${student.reflection || '내용 없음'}</p>
@@ -151,7 +204,7 @@ function showDetail(id) {
             <p style="font-size:0.75rem; color:#888; margin-top:8px;">※ 학생의 진행 데이터와 느낀 점을 바탕으로 자동 조합된 문구입니다. 선생님의 판단에 따라 수정해서 사용하세요!</p>
         </div>
 
-        <p style="font-size:0.8rem; color:#888; margin-top:15px; text-align:right;">마지막 업데이트: ${student.timestamp}</p>
+        <p style="font-size:0.8rem; color:#888; margin-top:15px; text-align:right;">마지막 업데이트: ${student.timestamp || '-'}</p>
     `;
     
     document.getElementById('modal-body').innerHTML = html;
@@ -159,7 +212,7 @@ function showDetail(id) {
 }
 
 // 이벤트 리스너 설정
-classFilter.addEventListener('change', (e) => { currentFilter = e.target.value; renderTable(); });
+classFilter.addEventListener('change', (e) => { currentFilter = e.target.value; updateDashboardUI(); });
 const sortOrder = document.getElementById('sortOrder');
 if (sortOrder) sortOrder.addEventListener('change', (e) => { currentSort = e.target.value; updateDashboardUI(); });
 
@@ -170,7 +223,7 @@ if (btnToggleCharts && chartsContainer) {
         if (chartsContainer.style.display === 'none') {
             chartsContainer.style.display = 'grid';
             btnToggleCharts.textContent = '📊 통계 차트 숨기기';
-            updateCharts(studentsData); // 혹시 몰라 다시 한 번 렌더링
+            updateCharts(getFilteredStudents());
         } else {
             chartsContainer.style.display = 'none';
             btnToggleCharts.textContent = '📊 통계 차트 보기';
@@ -183,22 +236,21 @@ btnRefresh.addEventListener('click', renderTable);
 const btnExportExcel = document.getElementById('btnExportExcel');
 if(btnExportExcel) {
     btnExportExcel.addEventListener('click', () => {
-        if(studentsData.length === 0) { alert('다운로드할 데이터가 없습니다.'); return; }
+        let filtered = getFilteredStudents();
+        if(filtered.length === 0) { alert('다운로드할 데이터가 없습니다.'); return; }
         
         let csvContent = "\uFEFF"; // BOM for Excel UTF-8
         csvContent += "반,번호,이름,진행도(층),성취수준,최종주거유형,설계한집이름,활동후느낀점,마지막업데이트\n";
         
-        let filtered = studentsData;
-        if(currentFilter !== 'all') filtered = studentsData.filter(s => s.classNum.toString() === currentFilter);
-        
         filtered.sort((a,b) => {
-            if(a.classNum !== b.classNum) return a.classNum - b.classNum;
-            return a.studentNum - b.studentNum;
+            let ca = parseInt(a.classNum) || 0, cb = parseInt(b.classNum) || 0;
+            if(ca !== cb) return ca - cb;
+            return (parseInt(a.studentNum) || 0) - (parseInt(b.studentNum) || 0);
         });
 
         filtered.forEach(s => {
             let reflection = s.reflection ? s.reflection.replace(/"/g, '""').replace(/\n/g, ' ') : '';
-            let row = `${s.classNum},${s.studentNum},${s.name},${s.floor},${s.level},"${s.houseType}","${s.houseName}","${reflection}","${s.timestamp}"`;
+            let row = `${s.classNum},${s.studentNum},${s.name},${s.floor},${s.level},"${s.houseType || ''}","${s.houseName || ''}","${reflection}","${s.timestamp || ''}"`;
             csvContent += row + "\n";
         });
         
@@ -215,20 +267,25 @@ if(btnExportExcel) {
 }
 
 btnResetAll.addEventListener('click', () => {
-    if(confirm('⚠️ 경고: 모든 학생의 과정중심평가 기록이 삭제됩니다. 정말 초기화하시겠습니까?')) {
-        studentsData = [];
-        saveData();
-        renderTable();
-        alert('전체 초기화 되었습니다.');
+    if(confirm('⚠️ 현재 대시보드에 표시된 모든 학생 기록을 화면에서 초기화하시겠습니까?\n(※ 구글 시트 원본 데이터는 시트에서 직접 행을 삭제해야 영구 삭제됩니다.)')) {
+        getVisibleStudents().forEach(s => {
+            hiddenStudents[s.id] = s.timestamp || 'deleted';
+        });
+        saveHidden();
+        updateDashboardUI();
+        alert('대시보드 화면이 초기화되었습니다. (새 활동이 들어오면 다시 표시됩니다.)');
     }
 });
 
 btnDeleteStudent.addEventListener('click', () => {
     if(!currentSelectedStudentId) return;
-    if(confirm('이 학생의 기록을 삭제하시겠습니까?')) {
-        studentsData = studentsData.filter(s => s.id !== currentSelectedStudentId);
-        saveData();
-        renderTable();
+    if(confirm('이 학생의 기록을 대시보드 화면에서 숨김(삭제) 처리하시겠습니까?')) {
+        let target = studentsData.find(s => s.id === currentSelectedStudentId);
+        if (target) {
+            hiddenStudents[target.id] = target.timestamp || 'deleted';
+            saveHidden();
+        }
+        updateDashboardUI();
         modal.style.display = 'none';
     }
 });
@@ -264,7 +321,7 @@ function generateSeTeuk(student) {
     let typeStr = isTypeValid ? `'${student.houseType}'` : '창의적인';
 
     // 성취 수준별 완전 차별화된 세특 템플릿 작성
-    if (student.level === 'A' || student.floor >= 6 || student.floor === 'penthouse') {
+    if (student.level === 'A' || isStudentCompleted(student)) {
         text += `주거 공간 설계 프로젝트인 '미스터리 맨션' 방탈출 활동에서 뛰어난 공간 지각력과 분석력을 발휘하여 모든 미션을 자기 주도적으로 완수함. `;
         if (isTypeValid) {
             text += `특히 각 주거 유형의 특징을 깊이 있게 이해하고, 이를 바탕으로 자신의 가치관을 반영한 ${typeStr} 주거 유형의 ${houseNameStr}을(를) 독창적으로 설계하여 발표함. `;

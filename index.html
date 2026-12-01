@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>미스터리 맨션 - 나의 주거 공간 구성</title>
-    <link rel="stylesheet" href="style.css?v=202609282103">
+    <link rel="stylesheet" href="style.css?v=202612020030">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
         .cute-font, #housing-type-test, #housing-type-test *, #housing-result, #housing-result *, #house-naming, #house-naming *, #ending-screen, #ending-screen * { font-family: 'Noto Sans KR', sans-serif !important; letter-spacing: -0.02em; }
@@ -90,11 +90,11 @@
             </div>
         </div>
 
+        <!-- 전역 음소거 조절장치 (모든 화면에서 항상 표시) -->
+        <button id="global-mute-btn" title="음소거 전환" style="position: absolute; top: 15px; right: 15px; z-index: 9999; background: rgba(0,0,0,0.45); border: 1px solid rgba(212,175,55,0.4); border-radius: 50%; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--accent); cursor: pointer; font-size: 1.4rem; transition: all 0.3s;">🔊</button>
+
         <!-- 오디오 자동재생 방지용 시작 화면 -->
         <div id="start-screen" class="floor-content active" style="background-color: #000; z-index: 100;">
-            <!-- 음소거 조절장치 -->
-            <button id="global-mute-btn" style="position: absolute; top: 15px; right: 15px; z-index: 9999; background: transparent; border: none; color: var(--accent); padding: 8px 12px; cursor: pointer; font-size: 1.5rem; transition: all 0.3s;">🔊</button>
-            
             <h1 style="color: var(--accent); margin-bottom: 50px; font-size: 4rem;">미스터리 맨션</h1>
             <button id="real-start-btn" class="action-btn" style="font-size: 1.5rem; padding: 15px 40px; margin: 0 auto;">게임 시작</button>
         </div>
@@ -859,7 +859,7 @@
         </div>
 
         <!-- ===================== 마지막 공간: 엔딩 ===================== -->
-        <div id="floor-penthouse" class="floor-content" data-bg="penthouse.png">
+        <div id="floor-penthouse" class="floor-content" data-bg="미스터리 맨션 엔딩.png">
             <div id="penthouse-scene" style="width:100%;height:100%;position:absolute;z-index:15;">
                 <!-- 모둠 암호 입력 -->
                 <div id="penthouse-code-input" class="glass-panel" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:85%;max-width:500px;z-index:20;padding:35px;border-color:gold;">
@@ -994,7 +994,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=202609282103"></script>
+    <script src="app.js?v=202612020030"></script>
     <script>
         document.getElementById('tos-link').addEventListener('click', function(e) {
             e.preventDefault();
@@ -1002,39 +1002,6 @@
         });
         document.getElementById('tos-close-btn').addEventListener('click', function() {
             document.getElementById('tos-modal').classList.add('hidden');
-        });
-    </script>
-    <!-- Mute Logic -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var isMuted = false;
-            var muteBtn = document.getElementById('global-mute-btn');
-            if (muteBtn) {
-                muteBtn.addEventListener('click', function() {
-                    isMuted = !isMuted;
-                    muteBtn.textContent = isMuted ? '🔇' : '🔊';
-                    
-                    document.querySelectorAll('video, audio').forEach(function(media) {
-                        media.muted = isMuted;
-                    });
-                    
-                    if (window.audioCtx && window.audioCtx.state !== 'closed') {
-                        if (isMuted) {
-                            window.audioCtx.suspend();
-                        } else {
-                            window.audioCtx.resume();
-                        }
-                    }
-                });
-                
-                setInterval(function() {
-                    if (isMuted) {
-                        document.querySelectorAll('video, audio').forEach(function(media) {
-                            if (!media.muted) media.muted = true;
-                        });
-                    }
-                }, 1000);
-            }
         });
     </script>
 </body>
