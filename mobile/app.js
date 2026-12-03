@@ -92,7 +92,8 @@ function saveState(syncDB) {
         let level = (floorNum >= 7 && state.houseName) ? 'A' : (floorNum >= 4 ? 'B' : 'C');
 
         let totalPlayTime = Math.floor((Date.now() - (state.startTime || Date.now())) / 60000);
-        let trackingInfo = `\n[트래킹 로그] 총 ${totalPlayTime}분 소요 | 오답 ${state.mistakes || 0}회 | 힌트 ${state.hintsUsed || 0}회 | 주요 선택: ${(state.choiceHistory || []).slice(-3).join(' ➔ ')}`;
+        let blueprintTag = state.blueprintCode ? ('도면:' + state.blueprintCode + ' | ') : '';
+        let trackingInfo = `\n[트래킹 로그] ${blueprintTag}총 ${totalPlayTime}분 소요 | 오답 ${state.mistakes || 0}회 | 힌트 ${state.hintsUsed || 0}회 | 주요 선택: ${(state.choiceHistory || []).slice(-3).join(' ➔ ')}`;
         let combinedReflection = (state.reflection || '내용 없음') + trackingInfo;
 
         let payload = {
@@ -2023,6 +2024,8 @@ function initPenthouse() {
         var allowedPasswords = ['HOUSING', 'HABITAT', 'SHELTER', 'COMFORT', 'HARMONY', 'INTERIOR'];
         
         if (allowedPasswords.includes(val)) {
+            state.blueprintCode = val;
+            saveState();
             var codeInputPanel = document.getElementById('penthouse-code-input');
             if (codeInputPanel) codeInputPanel.style.display = 'none'; // 입력창 숨기기 (겹침 방지)
             showElement(penthouseReveal);
@@ -2238,11 +2241,157 @@ function initPenthouse() {
         var reflection = reflectionArea ? reflectionArea.value.trim() : '';
         
         state.houseName = name; 
+        state.spaceReflection = reflection || '없음';
+        state.nameReason = reason || '없음';
         state.reflection = "공간 소감: " + (reflection || '없음') + " | 이름 이유: " + (reason || '없음');
         saveState(); 
         hideElement(houseNaming); 
         showEnding();
     });
+}
+
+function downloadStudentResultCard() {
+    var canvas = document.createElement('canvas');
+    var W = 1080, H = 1480;
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    function drawRoundedRect(x, y, w, h, r, fill, stroke) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+
+    function drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines) {
+        var str = (text || '내용 없음').toString().replace(/\r?\n/g, ' ');
+        var line = '';
+        var lines = [];
+        for (var i = 0; i < str.length; i++) {
+            var testLine = line + str[i];
+            if (ctx.measureText(testLine).width > maxWidth && line.length > 0) {
+                lines.push(line);
+                line = str[i];
+                if (lines.length >= maxLines - 1) break;
+            } else {
+                line = testLine;
+            }
+        }
+        if (line) {
+            if (lines.length === maxLines - 1 && str.length > lines.join('').length + line.length) {
+                line = line.slice(0, -1) + '…';
+            }
+            lines.push(line);
+        }
+        lines.forEach(function(l, idx) {
+            ctx.fillText(l, x, y + idx * lineHeight);
+        });
+    }
+
+    function renderCard(blueprintImg) {
+        var grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.5, '#1e293b');
+        grad.addColorStop(1, '#090d16');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        drawRoundedRect(36, 36, W - 72, H - 72, 28, null, 'rgba(212, 175, 55, 0.75)');
+        drawRoundedRect(48, 48, W - 96, H - 96, 22, null, 'rgba(212, 175, 55, 0.25)');
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#d4af37';
+        ctx.font = 'bold 48px "Noto Sans KR", sans-serif';
+        ctx.fillText('🏡 미스터리 맨션 결과 리포트', W / 2, 128);
+
+        var studentLabel = (state.classNum ? state.classNum + '반 ' : '') + (state.studentNum ? state.studentNum + '번 ' : '') + (state.playerName || '탐험가');
+        drawRoundedRect(240, 155, W - 480, 58, 29, 'rgba(212, 175, 55, 0.16)', '#d4af37');
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 30px "Noto Sans KR", sans-serif';
+        ctx.fillText(studentLabel + '  |  ' + new Date().toLocaleDateString('ko-KR'), W / 2, 195);
+
+        var imgBoxY = 240, imgBoxH = 420;
+        drawRoundedRect(80, imgBoxY, W - 160, imgBoxH, 20, 'rgba(0, 0, 0, 0.45)', 'rgba(212, 175, 55, 0.45)');
+        if (blueprintImg) {
+            var pad = 16;
+            var maxW = (W - 160) - pad * 2;
+            var maxH = imgBoxH - pad * 2;
+            var ratio = Math.min(maxW / blueprintImg.width, maxH / blueprintImg.height);
+            var dw = blueprintImg.width * ratio;
+            var dh = blueprintImg.height * ratio;
+            ctx.drawImage(blueprintImg, (W - dw) / 2, imgBoxY + (imgBoxH - dh) / 2, dw, dh);
+        } else {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '28px "Noto Sans KR", sans-serif';
+            ctx.fillText('✨ 나만의 꿈의 주거 공간 설계 완료 ✨', W / 2, imgBoxY + imgBoxH / 2 + 10);
+        }
+
+        drawRoundedRect(80, 690, W - 160, 170, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(212, 175, 55, 0.4)');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 24px "Noto Sans KR", sans-serif';
+        ctx.fillText('진단된 주거 유형  /  설계한 내 집 이름', W / 2, 735);
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 34px "Noto Sans KR", sans-serif';
+        ctx.fillText(state.houseType || '나만의 맞춤형 주거 공간', W / 2, 785);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 36px "Noto Sans KR", sans-serif';
+        ctx.fillText('"' + (state.houseName || '이름 미정') + '"', W / 2, 838);
+
+        var spaceRef = state.spaceReflection || (state.reflection ? state.reflection.split('| 이름 이유:')[0].replace('공간 소감:', '').trim() : '내용 없음');
+        drawRoundedRect(80, 890, W - 160, 230, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.15)');
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+        ctx.fillText('💬 나만의 공간을 찾은 소감', 115, 938);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '24px "Noto Sans KR", sans-serif';
+        drawWrappedText(spaceRef, 115, 982, W - 230, 36, 4);
+
+        var reasonRef = state.nameReason || (state.reflection && state.reflection.indexOf('| 이름 이유:') !== -1 ? state.reflection.split('| 이름 이유:')[1].trim() : '내용 없음');
+        drawRoundedRect(80, 1145, W - 160, 210, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.15)');
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+        ctx.fillText('🏷️ 집 이름을 지은 이유', 115, 1193);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '24px "Noto Sans KR", sans-serif';
+        drawWrappedText(reasonRef, 115, 1237, W - 230, 36, 3);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(212, 175, 55, 0.8)';
+        ctx.font = 'italic 22px "Noto Sans KR", sans-serif';
+        ctx.fillText('— 미스터리 맨션 주거 공간 구성 프로젝트 완료 인증 —', W / 2, 1412);
+
+        try {
+            var dataUrl = canvas.toDataURL('image/png');
+            var link = document.createElement('a');
+            var safeName = (state.classNum || '') + '반_' + (state.studentNum || '') + '번_' + (state.playerName || '학생');
+            link.download = '미스터리맨션_' + safeName + '.png';
+            link.href = dataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showAlert('📸 결과 카드(이미지+주관식 답)가 저장되었습니다!', '#4cd964');
+        } catch (err) {
+            showAlert('이미지 저장에 실패했습니다. 화면을 캡처해주세요.', '#ff6b6b');
+        }
+    }
+
+    if (state.blueprintCode) {
+        var img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function() { renderCard(img); };
+        img.onerror = function() { renderCard(null); };
+        img.src = state.blueprintCode + '.png';
+    } else {
+        renderCard(null);
+    }
 }
 
 function showEnding() {
@@ -2276,6 +2425,12 @@ function showEnding() {
     if (titleEl) setTimeout(function() { titleEl.style.opacity = '1'; }, 100);
     if (letterEl) setTimeout(function() { letterEl.style.opacity = '1'; }, 1200);
     if (moralEl) setTimeout(function() { moralEl.style.opacity = '1'; }, 2500);
+
+    var downloadBtn = document.getElementById('download-result-card-btn');
+    if (downloadBtn && !downloadBtn.dataset.bound) {
+        downloadBtn.dataset.bound = 'true';
+        downloadBtn.addEventListener('click', downloadStudentResultCard);
+    }
 }
 
 // ===================== 초기화 =====================

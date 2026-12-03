@@ -172,6 +172,12 @@ function updateDashboardUI() {
     });
 }
 
+function extractBlueprintCode(reflection) {
+    if (!reflection) return null;
+    let m = reflection.toString().match(/도면:([A-Z]+)/);
+    return m ? m[1] : null;
+}
+
 function showDetail(id) {
     let student = getVisibleStudents().find(s => s.id === id);
     if(!student) return;
@@ -184,15 +190,28 @@ function showDetail(id) {
         ? '미스터리 맨션 클리어'
         : (student.floor === 'penthouse' || floorNum === 7 ? '마지막 공간 진행 중' : (student.floor === 'roof' || floorNum === 6 ? '옥상(6층)' : (floorNum || 1) + '층'));
 
+    let blueprintCode = extractBlueprintCode(student.reflection);
+    let blueprintHtml = blueprintCode ? `
+        <div style="margin-top:15px; text-align:center; background:rgba(0,0,0,0.35); padding:12px; border-radius:10px; border:1px solid rgba(212,175,55,0.35);">
+            <p style="color:#fcd34d; font-size:0.9rem; margin-bottom:8px;"><strong>📐 완성한 도면 이미지 (${blueprintCode})</strong></p>
+            <img src="${blueprintCode}.png" alt="${blueprintCode} 도면" style="max-width:100%; max-height:220px; border-radius:8px; object-fit:contain;">
+        </div>
+    ` : '';
+
     let html = `
         <p><strong>현재 위치:</strong> ${locationText}</p>
         <p><strong>성취 수준:</strong> <span class="badge ${student.level || 'C'}">${student.level || 'C'} 수준</span></p>
         <hr style="border:0; border-top:1px solid #333; margin:15px 0;">
         <p><strong>진단된 주거 유형:</strong> <span style="color:gold;">${student.houseType || '진행중'}</span></p>
         <p><strong>설계한 집 이름:</strong> ${student.houseName || '-'}</p>
+        ${blueprintHtml}
         <div style="background:rgba(255,255,255,0.05); padding:15px; border-radius:8px; margin-top:15px;">
             <p style="color:gold; margin-bottom:5px;"><strong>💬 활동후 느낀 점 / 알게된 점:</strong></p>
-            <p>${student.reflection || '내용 없음'}</p>
+            <p style="white-space:pre-line;">${student.reflection || '내용 없음'}</p>
+        </div>
+
+        <div style="margin-top:15px; text-align:center;">
+            <button onclick="downloadTeacherReportCard()" style="margin:0 auto; background:linear-gradient(135deg,#d4af37,#f59e0b); color:#000; border:none; padding:10px 20px; border-radius:8px; font-weight:bold;">📸 주관식 답 + 도면 이미지(PNG) 저장</button>
         </div>
         
         <div style="background:rgba(76, 175, 80, 0.05); padding:15px; border-radius:8px; margin-top:15px; border:1px solid rgba(76, 175, 80, 0.4);">
@@ -210,6 +229,154 @@ function showDetail(id) {
     document.getElementById('modal-body').innerHTML = html;
     modal.style.display = 'flex';
 }
+
+window.downloadTeacherReportCard = function() {
+    let student = getVisibleStudents().find(s => s.id === currentSelectedStudentId);
+    if (!student) return;
+
+    const canvas = document.createElement('canvas');
+    const W = 1080, H = 1480;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    function drawRoundedRect(x, y, w, h, r, fill, stroke) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+
+    function drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines) {
+        let str = (text || '내용 없음').toString().replace(/\r?\n/g, ' ');
+        let line = '', lines = [];
+        for (let i = 0; i < str.length; i++) {
+            let testLine = line + str[i];
+            if (ctx.measureText(testLine).width > maxWidth && line.length > 0) {
+                lines.push(line);
+                line = str[i];
+                if (lines.length >= maxLines - 1) break;
+            } else {
+                line = testLine;
+            }
+        }
+        if (line) {
+            if (lines.length === maxLines - 1 && str.length > lines.join('').length + line.length) {
+                line = line.slice(0, -1) + '…';
+            }
+            lines.push(line);
+        }
+        lines.forEach((l, idx) => ctx.fillText(l, x, y + idx * lineHeight));
+    }
+
+    let rawRef = (student.reflection || '').split('[트래킹 로그]')[0].trim();
+    let spaceRef = rawRef;
+    let reasonRef = '내용 없음';
+    if (rawRef.includes('| 이름 이유:')) {
+        let parts = rawRef.split('| 이름 이유:');
+        spaceRef = parts[0].replace('공간 소감:', '').trim() || '내용 없음';
+        reasonRef = parts[1].trim() || '내용 없음';
+    } else if (rawRef.startsWith('공간 소감:')) {
+        spaceRef = rawRef.replace('공간 소감:', '').trim() || '내용 없음';
+    }
+
+    let blueprintCode = extractBlueprintCode(student.reflection);
+
+    function renderCard(blueprintImg) {
+        let grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.5, '#1e293b');
+        grad.addColorStop(1, '#090d16');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        drawRoundedRect(36, 36, W - 72, H - 72, 28, null, 'rgba(212, 175, 55, 0.75)');
+        drawRoundedRect(48, 48, W - 96, H - 96, 22, null, 'rgba(212, 175, 55, 0.25)');
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#d4af37';
+        ctx.font = 'bold 48px "Noto Sans KR", sans-serif';
+        ctx.fillText('🏡 미스터리 맨션 학생 리포트', W / 2, 128);
+
+        let studentLabel = `${student.classNum || '-'}반 ${student.studentNum || '-'}번 ${student.name || '-'}  (${student.level || 'C'} 수준)`;
+        drawRoundedRect(200, 155, W - 400, 58, 29, 'rgba(212, 175, 55, 0.16)', '#d4af37');
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 30px "Noto Sans KR", sans-serif';
+        ctx.fillText(studentLabel, W / 2, 195);
+
+        let imgBoxY = 240, imgBoxH = 420;
+        drawRoundedRect(80, imgBoxY, W - 160, imgBoxH, 20, 'rgba(0, 0, 0, 0.45)', 'rgba(212, 175, 55, 0.45)');
+        if (blueprintImg) {
+            let pad = 16;
+            let maxW = (W - 160) - pad * 2;
+            let maxH = imgBoxH - pad * 2;
+            let ratio = Math.min(maxW / blueprintImg.width, maxH / blueprintImg.height);
+            let dw = blueprintImg.width * ratio;
+            let dh = blueprintImg.height * ratio;
+            ctx.drawImage(blueprintImg, (W - dw) / 2, imgBoxY + (imgBoxH - dh) / 2, dw, dh);
+        } else {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '28px "Noto Sans KR", sans-serif';
+            ctx.fillText(blueprintCode ? `도면 코드: ${blueprintCode}` : '도면 이미지 정보 없음', W / 2, imgBoxY + imgBoxH / 2 + 10);
+        }
+
+        drawRoundedRect(80, 690, W - 160, 170, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(212, 175, 55, 0.4)');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 24px "Noto Sans KR", sans-serif';
+        ctx.fillText('진단된 주거 유형  /  설계한 내 집 이름', W / 2, 735);
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 34px "Noto Sans KR", sans-serif';
+        ctx.fillText(student.houseType || '진행중', W / 2, 785);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 36px "Noto Sans KR", sans-serif';
+        ctx.fillText('"' + (student.houseName || '이름 미정') + '"', W / 2, 838);
+
+        drawRoundedRect(80, 890, W - 160, 230, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.15)');
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+        ctx.fillText('💬 나만의 공간을 찾은 소감', 115, 938);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '24px "Noto Sans KR", sans-serif';
+        drawWrappedText(spaceRef || '내용 없음', 115, 982, W - 230, 36, 4);
+
+        drawRoundedRect(80, 1145, W - 160, 210, 20, 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.15)');
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+        ctx.fillText('🏷️ 집 이름을 지은 이유', 115, 1193);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '24px "Noto Sans KR", sans-serif';
+        drawWrappedText(reasonRef, 115, 1237, W - 230, 36, 3);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(212, 175, 55, 0.8)';
+        ctx.font = 'italic 22px "Noto Sans KR", sans-serif';
+        ctx.fillText('— 미스터리 맨션 과정중심평가 리포트 —', W / 2, 1412);
+
+        const link = document.createElement('a');
+        link.download = `미스터리맨션_${student.classNum || ''}반_${student.studentNum || ''}번_${student.name || '학생'}.png`;
+        link.href = canvas.toDataURL('image/png');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    if (blueprintCode) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => renderCard(img);
+        img.onerror = () => renderCard(null);
+        img.src = blueprintCode + '.png';
+    } else {
+        renderCard(null);
+    }
+};
 
 // 이벤트 리스너 설정
 classFilter.addEventListener('change', (e) => { currentFilter = e.target.value; updateDashboardUI(); });
