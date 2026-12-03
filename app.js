@@ -462,7 +462,7 @@ function initIntroAndLobby() {
     function stopRingtone() { if (ringInterval) clearInterval(ringInterval); }
 
     function startPhoneScene() {
-        if (introVideoScreen) hideElement(introVideoScreen);
+        if (introVideoScreen) { introVideoScreen.style.display = 'none'; hideElement(introVideoScreen); }
         if (scenePhone) { showElement(scenePhone); scenePhone.classList.remove('hidden'); scenePhone.style.display = 'flex'; }
         startRingtone();
     }
@@ -504,12 +504,13 @@ function initIntroAndLobby() {
         realStartBtn.addEventListener('click', function() {
             localStorage.removeItem('mansionState');
             hideElement(startScreen);
-            if (introVideoScreen) { showElement(introVideoScreen); introVideoScreen.classList.remove('hidden'); }
+            if (introVideoScreen) { introVideoScreen.style.display = 'flex'; showElement(introVideoScreen); introVideoScreen.classList.remove('hidden'); }
             if (introVideo) {
                 var playPromise = introVideo.play();
                 if (playPromise !== undefined) {
                     playPromise.catch(function() {
                         // 영상 재생 실패시 (파일 없음 등) 전화 씬으로
+                        introVideoScreen.style.display = 'none';
                         hideElement(introVideoScreen);
                         startPhoneScene();
                     });
