@@ -170,7 +170,7 @@
         </div>
 
         <!-- 외경 씬 (입체적 연출) -->
-        <div id="scene-exterior" class="floor-content hidden" style="background-image: url('mansion_exterior.png'); background-size: cover; background-position: center; z-index: 45;">
+        <div id="scene-exterior" class="floor-content hidden" style="background-color: #000; background-image: url('mansion_exterior.png'); background-size: cover; background-position: center; z-index: 55;">
             <div id="exterior-overlay-text" class="cinematic-text">얼마 후, 미스터리 맨션 앞...</div>
         </div>
 
@@ -841,7 +841,7 @@
                 <!-- 정전 암전 효과 및 손전등 -->
                 <div id="blackout-overlay" class="hidden" style="position:absolute;top:0;left:0;width:100%;height:100%;z-index:30;cursor:none;pointer-events:auto;">
                     <!-- 배경색이 JS와 CSS mask-image로 제어됨 -->
-                    <div id="desk-clickable-area" style="position:absolute;width:20%;height:30%;top:55%;right:15%;left:auto;cursor:pointer;border-radius:8px;z-index:50;pointer-events:auto;" title="여기를 클릭하세요"></div>
+                    <div id="desk-clickable-area" style="position:absolute;left:68%;top:30%;width:25%;height:27%;cursor:pointer;border-radius:8px;z-index:50;pointer-events:auto;" title="여기를 클릭하세요"></div>
                 </div>
 
                 <!-- 3자리 암호 문제 팝업 -->
@@ -1001,7 +1001,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=202612041635"></script>
+    <script src="app.js?v=202612041650"></script>
     <script>
         document.getElementById('tos-link').addEventListener('click', function(e) {
             e.preventDefault();

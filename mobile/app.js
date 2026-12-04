@@ -399,6 +399,9 @@ function setupDragDrop(itemsId) {
 function initIntroAndLobby() {
     var phoneVoice = new Audio('엄마 영상통화.mp4');
     phoneVoice.loop = false; phoneVoice.volume = 1.0;
+    // 외경 이미지 미리 로드 (전화 종료 시 로비 깜빡임 방지)
+    var preloadExterior = new Image();
+    preloadExterior.src = 'mansion_exterior.png';
 
     var realStartBtn = document.getElementById('real-start-btn');
     var startScreen = document.getElementById('start-screen');
@@ -543,8 +546,8 @@ function initIntroAndLobby() {
         phoneOkBtn.addEventListener('click', function() {
             clearInterval(callTimerInterval);
             phoneVoice.pause(); phoneVoice.currentTime = 0;
-            hideElement(scenePhone);
             if (sceneExterior) { showElement(sceneExterior); sceneExterior.classList.remove('hidden'); sceneExterior.style.display = 'flex'; }
+            setTimeout(function() { hideElement(scenePhone); }, 60);
             setTimeout(function() { if (exteriorText) exteriorText.classList.add('fade-in'); }, 300);
             setTimeout(function() {
                 hideElement(sceneExterior);
