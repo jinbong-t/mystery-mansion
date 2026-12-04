@@ -44,6 +44,7 @@ function isStudentCompleted(s) {
 function getVisibleStudents() {
     return (Array.isArray(studentsData) ? studentsData : []).filter(s => {
         if (!s || (!s.name && !s.classNum)) return false;
+        if (s.houseType === '초기화됨' || (s.reflection && s.reflection.toString().includes('[RESET_SIGNAL:'))) return false;
         let hiddenTs = hiddenStudents[s.id];
         if (hiddenTs && hiddenTs === (s.timestamp || 'deleted')) return false;
         return true;
@@ -154,7 +155,12 @@ function updateDashboardUI() {
         tr.innerHTML = `
             <td>${s.classNum ?? '-'}반</td>
             <td>${s.studentNum ?? '-'}번</td>
-            <td><strong>${s.name || '-'}</strong></td>
+            <td>
+                <div style="display:inline-flex; align-items:center; gap:8px; justify-content:center;">
+                    <strong>${s.name || '-'}</strong>
+                    <button class="btn-reset-student danger" data-id="${s.id}" title="이 학생 기기 기록 초기화" style="padding:4px 8px; font-size:0.75rem; border-radius:6px;">🔄 초기화</button>
+                </div>
+            </td>
             <td>${progressHtml}</td>
             <td>${levelBadge}</td>
             <td>${s.houseType || '진행중'}</td>
@@ -170,6 +176,60 @@ function updateDashboardUI() {
             showDetail(this.getAttribute('data-id'));
         });
     });
+
+    // 학생 개별 기록 초기화 이벤트 연결 (원격 기기 + 현재 기기 동시 초기화)
+    document.querySelectorAll('.btn-reset-student').forEach(btn => {
+        btn.addEventListener('click', function() {
+            resetStudentRecord(this.getAttribute('data-id'));
+        });
+    });
+}
+
+function resetStudentRecord(id) {
+    let student = getVisibleStudents().find(s => s.id === id);
+    if (!student) return;
+    if (!confirm(`⚠️ ${student.classNum}반 ${student.studentNum}번 ${student.name} 학생의 기록을 초기화하시겠습니까?\n\n확인 시 대시보드와 해당 학생의 기기(태블릿/PC)에서 기록이 초기화됩니다.`)) {
+        return;
+    }
+
+    let resetTime = Date.now();
+    let payload = {
+        id: student.id,
+        classNum: student.classNum,
+        studentNum: student.studentNum,
+        name: student.name,
+        floor: 0,
+        level: 'C',
+        houseType: '초기화됨',
+        houseName: '',
+        reflection: '[RESET_SIGNAL:' + resetTime + ']'
+    };
+
+    // 1. 구글 시트에 초기화 신호 전송 (학생 기기가 감지해 자동 초기화)
+    fetch(DB_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload)
+    }).catch(err => console.error('초기화 신호 전송 에러:', err));
+
+    // 2. 현재 같은 기기라면 즉시 로컬 저장소(mansionState)도 초기화
+    try {
+        let localRaw = localStorage.getItem('mansionState');
+        if (localRaw) {
+            let localState = JSON.parse(localRaw);
+            let localId = localState.classNum + '_' + localState.studentNum + '_' + localState.playerName;
+            if (localId === student.id) {
+                localStorage.removeItem('mansionState');
+            }
+        }
+    } catch (e) {}
+
+    // 3. 대시보드 화면에서 즉시 반영
+    studentsData = studentsData.map(s => s.id === student.id ? Object.assign({}, s, payload) : s);
+    saveData();
+    updateDashboardUI();
+    alert(`✅ ${student.classNum}반 ${student.studentNum}번 ${student.name} 학생의 기록이 초기화되었습니다!\n(학생 기기에도 자동으로 초기화가 적용됩니다.)`);
 }
 
 function extractBlueprintCode(reflection) {

@@ -977,8 +977,8 @@
         
 
     </div>
-    <div style="position: fixed; bottom: 10px; width: 100%; text-align: center; color: rgba(255,255,255,0.2); font-size: 0.85rem; font-family: 'Noto Sans KR', sans-serif; z-index: 1; pointer-events: auto; letter-spacing: 0.05em;">
-        &copy; 2026 LJY. All rights reserved. | <a href="#" id="tos-link" style="color: rgba(255,255,255,0.3); text-decoration: underline; cursor: pointer;">이용약관</a>
+    <div style="position: fixed; bottom: 10px; width: 100%; text-align: center; color: rgba(255,255,255,0.2); font-size: 0.85rem; font-family: 'Noto Sans KR', sans-serif; z-index: 105; pointer-events: none; letter-spacing: 0.05em;">
+        <span style="pointer-events: auto;">&copy; 2026 <span id="secret-teacher-trigger" style="cursor: default; user-select: none;">LJY</span>. All rights reserved. | <a href="#" id="tos-link" style="color: rgba(255,255,255,0.3); text-decoration: underline; cursor: pointer;">이용약관</a></span>
     </div>
 
     <!-- 이용약관 모달 -->
@@ -995,7 +995,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=202612031218"></script>
+    <script src="app.js?v=202612041635"></script>
     <script>
         document.getElementById('tos-link').addEventListener('click', function(e) {
             e.preventDefault();
@@ -1004,6 +1004,23 @@
         document.getElementById('tos-close-btn').addEventListener('click', function() {
             document.getElementById('tos-modal').classList.add('hidden');
         });
+        // 푸터 LJY 5회 연속 클릭 시 교사용 대시보드 이동
+        (function() {
+            var ljyEl = document.getElementById('secret-teacher-trigger');
+            if (!ljyEl) return;
+            var clickCount = 0;
+            var clickTimer = null;
+            ljyEl.addEventListener('click', function() {
+                clickCount++;
+                clearTimeout(clickTimer);
+                if (clickCount >= 5) {
+                    clickCount = 0;
+                    window.location.href = 'dashboard.html';
+                } else {
+                    clickTimer = setTimeout(function() { clickCount = 0; }, 3000);
+                }
+            });
+        })();
     </script>
 </body>
 </html>

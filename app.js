@@ -2457,6 +2457,62 @@ function showEnding() {
     }
 }
 
+// ===================== 교사용 대시보드 원격 기록 초기화 감지 =====================
+function checkRemoteReset() {
+    var targetId = null;
+    var sessionStart = 0;
+    if (state.playerName && state.classNum) {
+        targetId = state.classNum + '_' + state.studentNum + '_' + state.playerName;
+        sessionStart = state.startTime || 0;
+    } else {
+        try {
+            var savedRaw = localStorage.getItem('mansionState');
+            if (savedRaw) {
+                var saved = JSON.parse(savedRaw);
+                if (saved && saved.playerName && saved.classNum) {
+                    targetId = saved.classNum + '_' + saved.studentNum + '_' + saved.playerName;
+                    sessionStart = saved.startTime || 0;
+                }
+            }
+        } catch (e) {}
+    }
+    if (!targetId) return;
+
+    fetch(DB_URL)
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (!Array.isArray(data)) return;
+            var myRow = data.find(function(s) { return s && s.id === targetId; });
+            if (!myRow) return;
+            var refStr = (myRow.reflection || '').toString();
+            var m = refStr.match(/\[RESET_SIGNAL:(\d+)\]/);
+            if (!m && myRow.houseType !== '초기화됨') return;
+
+            var resetTs = m ? parseInt(m[1], 10) : Date.now();
+            var handledKey = 'mansionLastReset_' + targetId;
+            var lastHandled = parseInt(localStorage.getItem(handledKey) || '0', 10);
+
+            if (resetTs > lastHandled && resetTs >= sessionStart) {
+                localStorage.setItem(handledKey, String(resetTs));
+                localStorage.removeItem('mansionState');
+                var startScreenEl = document.getElementById('start-screen');
+                var isOnStartScreen = startScreenEl && !startScreenEl.classList.contains('hidden');
+                if (isOnStartScreen) {
+                    var resumeBtn = document.getElementById('resume-game-btn');
+                    if (resumeBtn) resumeBtn.remove();
+                } else {
+                    alert('🔄 선생님이 기록을 초기화했습니다. 처음부터 다시 시작합니다!');
+                    window.location.reload();
+                }
+            }
+        })
+        .catch(function() {});
+}
+
+// 앱 시작 시 1회 확인 + 20초마다 원격 초기화 신호 확인
+setTimeout(checkRemoteReset, 1500);
+setInterval(checkRemoteReset, 20000);
+
 // ===================== 초기화 =====================
 function init() {
     initIntroAndLobby();
