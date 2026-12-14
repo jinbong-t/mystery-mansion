@@ -111,7 +111,10 @@
 <body>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <div class="dashboard-header">
-        <h1>📊 주거단원 과정중심평가 대시보드</h1>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h1>📊 주거단원 과정중심평가 대시보드</h1>
+            <span id="sync-status" style="font-size:0.9rem; color:#94a3b8; font-family:'Noto Sans KR', sans-serif;">⏳ 연결 중...</span>
+        </div>
         <div class="controls">
             <div class="control-group">
                 <label for="classFilter">반별 보기:</label>
@@ -202,6 +205,6 @@
         </div>
     </div>
 
-    <script src="dashboard.js?v=202612041635"></script>
+    <script src="dashboard.js?v=202612141458"></script>
 </body>
 </html>

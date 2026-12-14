@@ -13,9 +13,11 @@ let currentSelectedStudentId = null;
 let levelChartInstance = null;
 let typeChartInstance = null;
 
-// Chart.js 기본 스타일 (다크모드)
-Chart.defaults.color = '#e0e0e0';
-Chart.defaults.font.family = "'Noto Serif KR', serif";
+// Chart.js 기본 스타일 (다크모드 - CDN 차단 시에도 대시보드가 멈추지 않도록 방어)
+if (typeof Chart !== 'undefined') {
+    Chart.defaults.color = '#e0e0e0';
+    Chart.defaults.font.family = "'Noto Serif KR', serif";
+}
 
 // 요소 가져오기
 const tbody = document.getElementById('student-table-body');
@@ -82,15 +84,30 @@ function getFilteredStudents() {
 const DB_URL = "https://script.google.com/macros/s/AKfycbypf5yiMywSxdVrgSyweD7SXbIDGVNklTcYvRIxl_Xh_C3x8P--fPF5ar5ylxbYa43w/exec";
 
 function renderTable() {
-    fetch(DB_URL)
-        .then(res => res.json())
+    const syncStatusEl = document.getElementById('sync-status');
+    if (syncStatusEl) syncStatusEl.textContent = '🔄 불러오는 중...';
+
+    fetch(DB_URL + '?t=' + Date.now(), { cache: 'no-store' })
+        .then(res => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
         .then(data => {
             studentsData = Array.isArray(data) ? data.filter(s => s && (s.name || s.classNum)) : [];
             saveData();
             updateDashboardUI();
+            if (syncStatusEl) {
+                const now = new Date().toLocaleTimeString('ko-KR');
+                syncStatusEl.textContent = `🟢 실시간 연동 중 (${now} 갱신)`;
+                syncStatusEl.style.color = '#34d399';
+            }
         })
         .catch(err => {
             console.error('DB 연동 에러:', err);
+            if (syncStatusEl) {
+                syncStatusEl.textContent = '🔴 시트 연결 지연 (재시도 중...)';
+                syncStatusEl.style.color = '#f87171';
+            }
             // 에러 시 로컬 데이터라도 표시
             updateDashboardUI();
         });
@@ -520,8 +537,9 @@ btnDeleteStudent.addEventListener('click', () => {
 closeModal.addEventListener('click', () => { modal.style.display = 'none'; });
 window.addEventListener('click', (e) => { if(e.target === modal) modal.style.display = 'none'; });
 
-// 초기 렌더링
+// 초기 렌더링 + 10초마다 자동 실시간 새로고침
 renderTable();
+setInterval(renderTable, 10000);
 
 // --- AI 과세특 자동 생성 로직 ---
 // ... (생략, 기존 코드 유지)
@@ -608,6 +626,7 @@ window.copySeTeuk = function() {
 
 // --- 차트 그리기 로직 ---
 function updateCharts(data) {
+    if (typeof Chart === 'undefined') return;
     const levelCounts = { A: 0, B: 0, C: 0 };
     const typeCounts = {};
 
