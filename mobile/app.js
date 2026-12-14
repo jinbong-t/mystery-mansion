@@ -56,6 +56,20 @@ document.addEventListener('DOMContentLoaded', () => {
             applyGlobalMuteState();
         });
     }
+    const fsBtn = document.getElementById('global-fullscreen-btn');
+    if (fsBtn) {
+        fsBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const docEl = document.documentElement;
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+                else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            }
+        });
+    }
 });
 
 var state = {

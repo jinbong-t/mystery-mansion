@@ -2596,26 +2596,29 @@ html, body {
     }
 }
 
-/* 태블릿·스마트폰 가로 모드 (Landscape) */
+/* 태블릿·스마트폰 가로 모드 (Landscape) - 100% 꽉 찬 전체화면 */
 @media (orientation: landscape) {
     #game-container {
-        max-width: min(1024px, 100vw, calc(100dvh * 4 / 3)) !important;
-        width: 100% !important;
+        max-width: 100vw !important;
+        width: 100vw !important;
         height: 100dvh !important;
         max-height: 100dvh !important;
-        border-radius: 4px !important;
+        border-radius: 0 !important;
+        border: none !important;
     }
     #room-background {
         background-size: cover !important;
     }
     .dialogue-box {
-        max-width: 680px !important;
+        width: 92% !important;
+        max-width: 760px !important;
         bottom: 18px !important;
         padding: 12px 18px !important;
     }
     .glass-panel, .game-panel {
-        max-width: 680px !important;
-        max-height: 88dvh !important;
+        width: 94% !important;
+        max-width: 780px !important;
+        max-height: 90dvh !important;
         padding: 14px 18px !important;
     }
     #agent-portrait {
@@ -2625,7 +2628,7 @@ html, body {
         right: 0 !important;
     }
     #f5-floor-plan {
-        width: min(300px, 46dvh) !important;
-        height: min(300px, 46dvh) !important;
+        width: min(320px, 48dvh) !important;
+        height: min(320px, 48dvh) !important;
     }
 }
