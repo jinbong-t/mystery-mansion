@@ -288,7 +288,8 @@ function showAlert(msg, color) {
     div.textContent = msg;
     var container = document.getElementById('game-container') || document.body;
     container.appendChild(div);
-    setTimeout(function() { div.remove(); }, 2200);
+    var duration = (msg.indexOf('힌트') !== -1 || msg.indexOf('💡') !== -1) ? 6000 : 2200;
+    setTimeout(function() { div.remove(); }, duration);
 }
 
 function setupDoorlock(floorPrefix, correctCode, onSuccess, onClose) {
@@ -296,6 +297,13 @@ function setupDoorlock(floorPrefix, correctCode, onSuccess, onClose) {
     var display = document.getElementById(floorPrefix + '-display');
     var closeBtn = document.getElementById(floorPrefix + '-doorlock-close');
     if (!panel) return;
+    var doorHints = {
+        f2: '💡 힌트: O=1, X=0 순서대로! (1번 O, 2번 X, 3번 X, 4번 O)',
+        f3: '💡 힌트: 301호 입구 문제의 정답 숫자를 순서대로 조합하세요! (3으로 시작, 2로 끝)',
+        f4: '💡 힌트: 복층·다락방을 뜻하는 영단어 4글자! (L O _ _)',
+        f5: '💡 힌트: 4층에서 알려준 501호 비밀번호는 0501 입니다!'
+    };
+    var doorFailCnt = 0;
     // 오디오 관련 헬퍼 함수들 (도어락용)
     function playBeep() {
         try {
@@ -363,6 +371,10 @@ function setupDoorlock(floorPrefix, correctCode, onSuccess, onClose) {
                 } else {
                     display.textContent = 'ERR'; display.style.color = '#f00';
                     playError();
+                    doorFailCnt++;
+                    if (doorFailCnt >= 3 && doorHints[floorPrefix]) {
+                        showAlert(doorHints[floorPrefix], '#fcd34d');
+                    }
                     setTimeout(function() { display.textContent = '----'; display.style.color = '#0ff'; current = ''; }, 600);
                 }
             } else {
@@ -1999,9 +2011,21 @@ function initRoof() {
             roofFailCnt++;
             if(roofFailCnt >= 3) {
                 var hint = document.getElementById('roof-safe-hint');
-                if(hint) hint.style.display = 'block';
+                if(hint) {
+                    hint.style.display = 'block';
+                    hint.style.background = 'rgba(252, 211, 77, 0.18)';
+                    hint.style.border = '1px solid #fcd34d';
+                    hint.style.color = '#fde047';
+                    hint.style.padding = '8px 12px';
+                    hint.style.borderRadius = '8px';
+                    hint.style.fontWeight = 'bold';
+                    hint.style.fontSize = '0.95rem';
+                    hint.textContent = '💡 힌트: 휴식용(침대·소파=2) / 수납용(옷장·협탁·책장2=4) / 작업용(책상·의자2·노트북 계열=3)';
+                }
+                showAlert('💡 힌트가 열렸습니다! 아래 노란 박스를 확인하세요! (휴식 2 - 수납 4 - 작업 3)', '#fcd34d');
+            } else {
+                showAlert('비밀번호가 틀렸습니다. (' + roofFailCnt + '/3회 오답 - 3번 틀리면 힌트 제공)', '#ff6b6b');
             }
-            showAlert('비밀번호가 틀렸습니다. (3번 틀리면 힌트 제공)', '#ff6b6b');
 
         }
     });
